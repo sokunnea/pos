@@ -43,10 +43,10 @@
                                     @method('DELETE')
 
                                     <a href="{{ route('category.show', $category->id) }}" class="btn btn-warning btn-sm"><i class="bi bi-eye"></i> Show</a>
-                                    @can('product-edit')
+                                    @can('category-edit')
                                         <a href="{{ route('category.edit', $category->id) }}" class="btn btn-primary btn-sm"><i class="bi bi-pencil-square"></i> Edit</a>   
                                     @endcan
-                                    @can('product-delete')
+                                    @can('category-delete')
                                         <button type="submit" class="btn btn-danger btn-sm" onclick="return confirm('Do you want to delete this category?');"><i class="bi bi-trash"></i> Delete</button>
                                     @endcan
                                 </form>

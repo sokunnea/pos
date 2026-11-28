@@ -21,7 +21,7 @@
                 </div>
             </div>
             <div class="card-body">
-                <form action="{{ route('element.update', $element->code) }}" method="post">
+                <form action="{{ route('element.update', $element->id) }}" method="post">
                     @csrf
                     @method("PUT")
 
@@ -70,7 +70,7 @@
                     <div class="mb-3 row">
                         <label for="status" class="col-md-4 col-form-label text-md-end text-start">Description</label>
                         <div class="col-md-6">
-                            <textarea class="form-control @error('status') is-invalid @enderror" id="status" name="description">{{ $lement->status}}</textarea>
+                            <textarea class="form-control @error('status') is-invalid @enderror" id="status" name="description">{{ $element->status}}</textarea>
                             @error('description')
                                 <span class="text-danger">{{ $message }}</span>
                             @enderror

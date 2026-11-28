@@ -23,7 +23,7 @@ class ElementController extends Controller
      */
     public function create()
     {
-        return view('elements.create');
+        return view('element.create');
     }
 
     /**
@@ -31,10 +31,16 @@ class ElementController extends Controller
      */
     public function store(Request $request)
     {
-        Element::create($request->validated());
+        $element = new Element();
+        $element->code =$request->code;
+        $element->name_en =$request->name_en;
+        $element->name_kh =$request->name_kh;
+        $element->master =$request->master;
+        $element->status =$request->status;
 
-        return redirect()->route('elements.index')
-                ->withSuccess('New Element is added successfully.');
+        $element->save();
+
+        return redirect()->route('element.index')->withSuccess('New Element is added successfully.');
     }
 
     /**
@@ -42,7 +48,7 @@ class ElementController extends Controller
      */
     public function show(Element $element)
     {
-        return view('elements.show', compact('element'));
+        return view('element.show', compact('element'));
     }
 
     /**
@@ -50,7 +56,7 @@ class ElementController extends Controller
      */
     public function edit(Element $element)
     {
-        return view('elements.edit', compact('element'));
+        return view('element.edit', compact('element'));
     }
 
     /**
@@ -58,10 +64,16 @@ class ElementController extends Controller
      */
     public function update(Request $request, Element $element)
     {
-        $element->update($request->validated());
+        // $element->update($request->validated());
 
-        return redirect()->back()
-                ->withSuccess('Element is updated successfully.');
+        $element->code =$request->code;
+        $element->name_en =$request->name_en;
+        $element->name_kh =$request->name_kh;
+        $element->master =$request->master;
+        $element->status =$request->status;
+        $element->save();
+
+        return redirect()->route('element.index')->withSuccess('Element is updated successfully.');
     }
 
     /**
@@ -71,7 +83,6 @@ class ElementController extends Controller
     {
         $element->delete();
 
-        return redirect()->route('element.index')
-                ->withSuccess('Element is deleted successfully.');
+        return redirect()->route('element.index')->withSuccess('Element is deleted successfully.');
     }
 }

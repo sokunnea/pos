@@ -11,7 +11,7 @@
                     Add New Element
                 </div>
                 <div class="float-end">
-                    <a href="{{ route('elemnt.index') }}" class="btn btn-primary btn-sm">&larr; Back</a>
+                    <a href="{{ route('element.index') }}" class="btn btn-primary btn-sm">&larr; Back</a>
                 </div>
             </div>
             <div class="card-body">

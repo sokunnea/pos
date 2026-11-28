@@ -21,8 +21,8 @@
         <div class="card">
             <div class="card-header">Element List</div>
             <div class="card-body">
-                @can('element-create')
-                    <a href="{{ route('elements.create') }}" class="btn btn-success btn-sm my-2"><i class="bi bi-plus-circle"></i> Add New Element</a>
+                @can('category-create')
+                    <a href="{{ route('element.create') }}" class="btn btn-success btn-sm my-2"><i class="bi bi-plus-circle"></i> Add New Element</a>
                 @endcan
                 <table class="table table-striped table-bordered">
                     <thead>
@@ -50,10 +50,10 @@
                                     @method('DELETE')
 
                                     <a href="{{ route('element.show', $element->id) }}" class="btn btn-warning btn-sm"><i class="bi bi-eye"></i> Show</a>
-                                    @can('element-edit')
+                                    @can('category-edit')
                                         <a href="{{ route('element.edit', $element->id) }}" class="btn btn-primary btn-sm"><i class="bi bi-pencil-square"></i> Edit</a>   
                                     @endcan
-                                    @can('element-delete')
+                                    @can('category-delete')
                                         <button type="submit" class="btn btn-danger btn-sm" onclick="return confirm('Do you want to delete this element?');"><i class="bi bi-trash"></i> Delete</button>
                                     @endcan
                                 </form>
