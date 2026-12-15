@@ -12,7 +12,7 @@ use App\Http\Controllers\ElementController;
 use App\Http\Controllers\RoleController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\CustomertController;
-
+use App\Http\Controllers\PermissionController;
 
 Route::get('/', function () {
     // return view('welcome');
@@ -47,6 +47,6 @@ Route::group(['middleware' => ['auth']], function() {
     Route::resource('category', CategoryController::class);
     Route::resource('element', ElementController::class);
     Route::resource('customer', CustomertController::class);
-    
+    Route::resource('permission', PermissionController::class);
   
 });
