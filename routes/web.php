@@ -11,6 +11,7 @@ use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\ElementController;
 use App\Http\Controllers\RoleController;
 use App\Http\Controllers\UserController;
+use App\Http\Controllers\CustomertController;
 
 
 Route::get('/', function () {
@@ -45,6 +46,7 @@ Route::group(['middleware' => ['auth']], function() {
     Route::resource('model_test', ModelTestController::class);
     Route::resource('category', CategoryController::class);
     Route::resource('element', ElementController::class);
+    Route::resource('customer', CustomertController::class);
     
   
 });

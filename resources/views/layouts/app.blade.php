@@ -40,6 +40,7 @@
                             <li><a class="nav-link" href="{{ route('users.index') }}">Manage Users</a></li>
                             <li><a class="nav-link" href="{{ route('roles.index') }}">Manage Role</a></li>
                             {{-- <li><a class="nav-link" href="{{ route('products.index') }}">Manage Product</a></li> --}}
+                            {{--<li><a class="nav-link" href="{{ route('customer.index') }}">Manage Customer</a></li> --}}
                             <li class="nav-item dropdown">
                                 <a id="navbarDropdown" class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false" v-pre>
                                     {{ Auth::user()->name }}
@@ -110,8 +111,20 @@
                                     @can('purchase-order-manage')
                                         <li><a class="nav-link" href="{{ route('purchase_order.index') }}">Manage Purchase</a></li>
                                     @endcan
+                                     @can('purchase-order-manage')
+                                        <li><a class="nav-link" href="{{ route('customer.index') }}">Manage Customer </a></li>
+                                    @endcan
+                                      @can('purchase-order-manage')
+                                        <li><a class="nav-link" href="{{ route('category.index') }}">Manage Category </a></li>
+                                    @endcan
+                                      @can('purchase-order-manage')
+                                        <li><a class="nav-link" href="{{ route('element.index') }}">Manage Element </a></li>
+                                    @endcan
                                     <li>
                                         <a href="#" class="link-body-emphasis d-inline-flex text-decoration-none rounded">New...</a>
+                                    </li>
+                                    <li>
+                                        <a href="#" class="link-body-emphasis d-inline-flex text-decoration-none rounded">Profile</a>
                                     </li>
                                     <li>
                                         <a href="#" class="link-body-emphasis d-inline-flex text-decoration-none rounded">Profile</a>
