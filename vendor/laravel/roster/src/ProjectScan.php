@@ -11,6 +11,7 @@ use Laravel\Roster\Detectors\BrowserTestFrameworkDetector;
 use Laravel\Roster\Detectors\EditorsDetector;
 use Laravel\Roster\Detectors\FrontendDetector;
 use Laravel\Roster\Detectors\StackDetector;
+use Laravel\Roster\Detectors\StarterKitDetector;
 use Laravel\Roster\Ecosystems\Ecosystem;
 use Laravel\Roster\Ecosystems\JsEcosystem;
 use Laravel\Roster\Enums\Agent;
@@ -44,6 +45,8 @@ class ProjectScan
         protected EnumSet $frontends,
         protected EnumSet $agents,
         protected EnumSet $editors,
+        protected ?string $minimumPhpVersion = null,
+        protected ?string $starterKit = null,
     ) {
         //
     }
@@ -51,6 +54,11 @@ class ProjectScan
     public function php(): Ecosystem
     {
         return $this->php;
+    }
+
+    public function minimumPhpVersion(): string
+    {
+        return $this->minimumPhpVersion ?? PHP_MAJOR_VERSION.'.'.PHP_MINOR_VERSION;
     }
 
     public function js(): JsEcosystem
@@ -88,6 +96,11 @@ class ProjectScan
         return $this->editors;
     }
 
+    public function starterKit(): ?string
+    {
+        return $this->starterKit;
+    }
+
     public function approaches(): ApproachSet
     {
         return $this->approaches ??= new ApproachSet(
@@ -99,7 +112,8 @@ class ProjectScan
     {
         $basePath = self::normalizeBasePath($basePath);
 
-        $phpPackages = (new ComposerLock($basePath))->scan();
+        $composer = new ComposerLock($basePath);
+        $phpPackages = $composer->scan();
 
         $jsLockfile = new JsLockfile($basePath);
         $jsPackages = $jsLockfile->scan();
@@ -116,6 +130,8 @@ class ProjectScan
             new EnumSet(FrontendDetector::detect($js)),
             new EnumSet(AgentsDetector::detect($basePath)),
             new EnumSet(EditorsDetector::detect($basePath)),
+            $composer->minimumPhpVersion(),
+            StarterKitDetector::detect($basePath),
         );
     }
 
@@ -147,6 +163,7 @@ class ProjectScan
     {
         return [
             'php' => array_map(fn (Package $package): array => $package->toArray(), $this->php->packages()->all()),
+            'minimumPhpVersion' => $this->minimumPhpVersion(),
             'js' => array_map(fn (Package $package): array => $package->toArray(), $this->js->packages()->all()),
             'stacks' => $this->stacks->values(),
             'browserTestFrameworks' => $this->browserTestFrameworks->values(),
@@ -154,6 +171,7 @@ class ProjectScan
             'agents' => $this->agents->values(),
             'editors' => $this->editors->values(),
             'jsPackageManager' => $this->js->packageManager()?->value,
+            'starterKit' => $this->starterKit,
         ];
     }
 
@@ -191,6 +209,8 @@ class ProjectScan
      *     frontends: EnumSet<Frontend>,
      *     agents: EnumSet<Agent>,
      *     editors: EnumSet<Editor>,
+     *     minimumPhpVersion: ?string,
+     *     starterKit?: string|null,
      * }  $properties
      */
     public function __unserialize(array $properties): void
@@ -198,6 +218,8 @@ class ProjectScan
         foreach ($properties as $property => $value) {
             $this->{$property} = $value;
         }
+
+        $this->starterKit = $properties['starterKit'] ?? null;
 
         $this->approaches = null;
     }

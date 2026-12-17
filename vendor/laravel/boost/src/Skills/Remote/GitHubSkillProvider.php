@@ -228,6 +228,10 @@ class GitHubSkillProvider
             if (file_put_contents($localPath, $response->body()) === false) {
                 return false;
             }
+
+            if (($item['mode'] ?? null) === '100755' && PHP_OS_FAMILY !== 'Windows') {
+                @chmod($localPath, 0755 & ~umask());
+            }
         }
 
         return true;
@@ -239,9 +243,14 @@ class GitHubSkillProvider
             'https://raw.githubusercontent.com/%s/%s/%s/%s',
             $this->repository->owner,
             $this->repository->repo,
-            $this->resolveBranch(),
-            ltrim($path, '/')
+            self::encodePath($this->resolveBranch()),
+            self::encodePath(ltrim($path, '/'))
         );
+    }
+
+    protected static function encodePath(string $path): string
+    {
+        return Str::of($path)->explode('/')->map(rawurlencode(...))->implode('/');
     }
 
     protected function ensureDirectoryExists(string $path): bool

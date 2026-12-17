@@ -7,10 +7,14 @@ namespace Laravel\Boost\Install;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Laravel\Boost\Install\Assists\Inertia;
+use Laravel\Boost\Support\Composer;
 use Laravel\Boost\Support\PackageRegistry;
+use Laravel\Boost\Support\Workspace;
 use Laravel\Roster\Enums\JsPackageManager;
 use Laravel\Roster\ProjectManager;
 use Symfony\Component\Finder\Finder;
+
+use function Orchestra\Sidekick\working_path;
 
 class GuidelineAssist
 {
@@ -155,6 +159,11 @@ class GuidelineAssist
         return "composer {$command}";
     }
 
+    public function hasComposerScript(string $script): bool
+    {
+        return Composer::hasScript($script);
+    }
+
     public function binCommand(string $command): string
     {
         $vendorBinPrefix = config('boost.executable_paths.vendor_bin');
@@ -175,12 +184,12 @@ class GuidelineAssist
         $phpExecutable = config('boost.executable_paths.php');
 
         if ($phpExecutable) {
-            return "{$phpExecutable} artisan";
+            return "{$phpExecutable} ".Workspace::artisan();
         }
 
         return $this->config->usesSail
             ? Sail::artisanCommand()
-            : 'php artisan';
+            : 'php '.Workspace::artisan();
     }
 
     public function sailBinaryPath(): string
@@ -193,6 +202,11 @@ class GuidelineAssist
         $relativePath = ltrim(Str::after(app_path($path), base_path()), DIRECTORY_SEPARATOR);
 
         return str_replace(DIRECTORY_SEPARATOR, '/', $relativePath);
+    }
+
+    public function hasDirectory(string $path): bool
+    {
+        return is_dir(working_path($path));
     }
 
     public function hasSkillsEnabled(): bool

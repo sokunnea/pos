@@ -56,15 +56,11 @@ trait InteractsWithDockerComposeServices
      */
     protected function gatherServicesInteractively()
     {
-        if (function_exists('\Laravel\Prompts\multiselect')) {
-            return \Laravel\Prompts\multiselect(
-                label: 'Which services would you like to install?',
-                options: $this->services,
-                default: ['mysql'],
-            );
-        }
-
-        return $this->choice('Which services would you like to install?', $this->services, 0, null, true);
+        return \Laravel\Prompts\multiselect(
+            label: 'Which services would you like to install?',
+            options: $this->services,
+            default: ['mysql'],
+        );
     }
 
     /**
@@ -143,7 +139,7 @@ trait InteractsWithDockerComposeServices
 
         $yaml = Yaml::dump($compose, Yaml::DUMP_OBJECT_AS_MAP);
 
-        $yaml = str_replace('{{PHP_VERSION}}', $this->hasOption('php') ? $this->option('php') : '8.5', $yaml);
+        $yaml = str_replace('{{PHP_VERSION}}', $this->hasOption('php') ? $this->option('php') : '8.6', $yaml);
 
         file_put_contents($composePath, $yaml);
     }

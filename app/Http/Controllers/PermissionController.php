@@ -13,7 +13,7 @@ class PermissionController extends Controller
     public function index()
     {
        return view('permission.index', [
-            'permissions' => Permission::latest()->paginate(3)
+            'permissions' => Permission::latest()->paginate(10)
         ]); 
     }
 
@@ -30,14 +30,26 @@ class PermissionController extends Controller
      */
     public function store(Request $request)
     {
-         {
-       $permission = new Permission();
+        $validated = $request->validate([
+            // 'email' => ['required', 'email', 'unique:users'],
+            // 'age'   => ['required', 'integer', 'min:18'],
+            'name'   => ['required', 'string'],
+            'guard_name'   => ['required', 'string'],
+        ], [
+            // 'email.required' => 'Please enter your email address.',
+            // 'email.unique'   => 'This email is already registered.',
+            // 'age.min'        => 'You must be at least :min years old.',
+            'name'        => 'name is require',
+            'guard_name'        => 'guard_name is require',
+        ]);
+        // dd($validated);
+        $permission = new Permission();
         $permission->name =$request->name;
         $permission->guard_name =$request->guard_name;
+        $permission->save();
        
         return redirect()->route('permission.index')->withSuccess('New Permission is added successfully.');
-                
-    }
+
     }
 
     /**
@@ -62,10 +74,23 @@ class PermissionController extends Controller
      */
     public function update(Request $request, Permission $permission)
     {
-         $permission->name = $request->name;
-        $permissionn->guard_name= $request->guard_name;
-         $permission->save();
+        $validated = $request->validate([
+            // 'email' => ['required', 'email', 'unique:users'],
+            // 'age'   => ['required', 'integer', 'min:18'],
+            'name'   => ['required', 'string'],
+            'guard_name'   => ['required', 'string', 'min:18'],
+        ], [
+            // 'email.required' => 'Please enter your email address.',
+            // 'email.unique'   => 'This email is already registered.',
+            // 'age.min'        => 'You must be at least :min years old.',
+            'name'        => 'name is require',
+            'guard_name'        => 'guard_name is require',
+        ]);
+        dd($validated);
 
+        $permission->name = $request->name;
+        $permission->guard_name= $request->guard_name;
+        $permission->save();
 
         return redirect()->route('permission.index')->withSuccess('Permission is updated successfully.');
     }

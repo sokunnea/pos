@@ -11,6 +11,7 @@
 - [Installation](#installation)
 - [Basic Usage](#basic-usage)
 - [Detecting Packages](#detecting-packages)
+    - [Minimum PHP Version](#minimum-php-version)
     - [Version Constraints](#version-constraints)
     - [Checking Multiple Packages](#checking-multiple-packages)
     - [Retrieving Packages](#retrieving-packages)
@@ -81,6 +82,14 @@ $project->php()->uses('pestphp/pest');
 $project->js()->uses('@inertiajs/react');
 ```
 
+### Minimum PHP Version
+
+The PHP ecosystem reports the minimum major and minor version allowed by the root `composer.json` requirement. When the requirement is missing or has no usable lower bound, Roster falls back to the running PHP version:
+
+```php
+$project->minimumPhpVersion(); // "8.3"
+```
+
 ### Version Constraints
 
 You may pass a version constraint as the second argument to the `uses` method. It accepts any Composer Semver constraint, such as `^1.2.3`, `~1.2`, `>=11 <14`, or `1.0 || ^2.0`. A bare version such as `1.2.3` requires an exact match. When the constraint is omitted, only the package's presence is checked:
@@ -138,7 +147,7 @@ $project->php()->packages()->direct();
 ```
 
 > [!NOTE]
-> The development classification of *transitive* packages is available only for Composer and npm lockfiles. Yarn, pnpm, and Bun lockfiles report transitive packages as production dependencies. Direct dependencies are classified using authoritative lockfile metadata when available and manifest data otherwise.
+> The development classification of *transitive* packages is available only for Composer and npm lockfiles. Yarn, pnpm, Bun, and Nub lockfiles report transitive packages as production dependencies. Direct dependencies are classified using authoritative lockfile metadata when available and manifest data otherwise.
 
 ## Detecting Stacks and Frontends
 
@@ -180,6 +189,14 @@ $project->agents()->uses([Agent::ClaudeCode, Agent::Cursor]);
 $project->editors()->uses(Editor::PhpStorm);
 ```
 
+## Detecting Starter Kits
+
+Starter kits declare themselves through the `extra.laravel.starter-kit` key in the project's `composer.json`. The `starterKit` method returns that declaration, or `null` when the project does not declare one:
+
+```php
+$project->starterKit(); // 'laravel/agent-kit' or null
+```
+
 ## Detecting JS Package Managers
 
 The `$project->js()->packageManager()` method reports the package manager indicated by the project's lockfile as a nullable enum (`package-lock.json` indicates npm, `pnpm-lock.yaml` indicates pnpm, and so on):
@@ -197,7 +214,9 @@ $project->js()->usesPackageManager(JsPackageManager::Pnpm);
 $project->js()->usesPackageManager('pnpm');
 ```
 
-Projects should commit only one supported JavaScript lockfile. If multiple lockfiles are present, Roster selects the first match in this order: npm, pnpm, Yarn, then Bun.
+Nub projects are detected through `nub.lock` and reported as `JsPackageManager::Nub` (or `'nub'`). Its pnpm v9 format is scanned for direct and transitive dependencies using the same parser as pnpm.
+
+Projects should commit only one supported JavaScript lockfile. If multiple lockfiles are present, Roster selects the first match in this order: npm, pnpm, Yarn, Bun, then Nub.
 
 ## Detecting Approaches
 

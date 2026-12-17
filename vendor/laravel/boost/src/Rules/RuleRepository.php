@@ -8,10 +8,13 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use RuntimeException;
+use Symfony\Component\Finder\Finder;
+use Symfony\Component\Finder\SplFileInfo;
 use Symfony\Component\Yaml\Yaml;
 use Throwable;
 
 use function Illuminate\Filesystem\join_paths;
+use function Orchestra\Sidekick\working_path;
 
 class RuleRepository
 {
@@ -123,8 +126,6 @@ class RuleRepository
 
         if (! File::exists($target['path'])) {
             $this->createFile($target['path'], $target['heading'], [$glob]);
-        } else {
-            $this->ensureGlobApplied($target['path'], $glob, $target['parsed']);
         }
 
         $this->appendEntry($target['path'], $title, $note);
@@ -149,7 +150,7 @@ class RuleRepository
             : "| Applies to | Rule file |\n| --- | --- |\n".$rows;
 
         $body = "# Project Rules Index\n\n"
-            ."Before planning or editing, find the row whose globs match the file's path and read that rule file.\n\n"
+            ."Before planning or editing, check every row for a glob matching the file's path and read every matching rule file. A file may match multiple rows.\n\n"
             .$table."\n";
 
         $path = $this->indexPath();
@@ -160,6 +161,39 @@ class RuleRepository
         return $path;
     }
 
+    public function exists(): bool
+    {
+        return File::isDirectory($this->directory);
+    }
+
+    /**
+     * Rule files that still contain unresolved merge conflict markers.
+     *
+     * @return array<int, string>
+     */
+    public function conflictedFiles(): array
+    {
+        return collect([...$this->files(), ...$this->managedFiles()])
+            ->filter(fn (string $file): bool => preg_match('/^(<{7}|>{7})(\s|$)/m', (string) File::get($file)) === 1)
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Rule files the index skips because their frontmatter declares no paths.
+     *
+     * @return array<int, string>
+     */
+    public function unindexedFiles(): array
+    {
+        return $this->parsedFiles()
+            ->merge($this->parsedManagedFiles())
+            ->filter(fn (array $parsed): bool => $parsed['paths'] === [])
+            ->map(fn (array $parsed): string => $parsed['file'])
+            ->values()
+            ->all();
+    }
+
     public function normalizeGlob(string $glob): string
     {
         return $this->relativePath(trim($glob));
@@ -168,30 +202,27 @@ class RuleRepository
     public function relativePath(string $path): string
     {
         $path = Str::replace(DIRECTORY_SEPARATOR, '/', $path);
-        $base = Str::finish(Str::replace(DIRECTORY_SEPARATOR, '/', base_path()), '/');
+        $base = Str::finish(Str::replace(DIRECTORY_SEPARATOR, '/', working_path()), '/');
 
         return ltrim(str_starts_with($path, $base) ? substr($path, strlen($base)) : $path, '/');
     }
 
     /**
-     * @return array{path: string, heading: string, parsed: array<string, mixed>|null}
+     * Only a file with the requested glob as its sole path can accept another rule.
+     *
+     * @return array{path: string, heading: string}
      */
     protected function resolveTargetFile(string $glob): array
     {
         $allParsed = $this->parsedFiles();
-        $area = $this->areaKey($glob);
 
-        $existing = $allParsed->first(function (array $parsed) use ($glob, $area): bool {
-            if (in_array($glob, $parsed['paths'], true)) {
-                return true;
-            }
-
-            return collect($parsed['paths'])
-                ->contains(fn (string $path): bool => $this->areaKey($path) === $area);
-        });
+        $existing = $allParsed
+            ->filter(fn (array $parsed): bool => $parsed['paths'] === [$glob])
+            ->sortBy(fn (array $parsed): int => substr_count($this->relativePath($parsed['file']), '/'))
+            ->first();
 
         if ($existing !== null) {
-            return ['path' => $existing['file'], 'heading' => '', 'parsed' => $existing];
+            return ['path' => $existing['file'], 'heading' => ''];
         }
 
         $path = $this->uniqueFilePath($glob, $allParsed);
@@ -199,7 +230,6 @@ class RuleRepository
         return [
             'path' => $path,
             'heading' => Str::headline(basename($path, '.md')),
-            'parsed' => null,
         ];
     }
 
@@ -212,16 +242,17 @@ class RuleRepository
         $taken = $allParsed->map(fn (array $parsed): string => $parsed['file'])->all();
         $reserved = $this->indexPath();
 
-        $candidates = [];
+        $slugs = [
+            $this->slugForSegments(array_slice($segments, -1)),
+            $this->slugForSegments(array_slice($this->segments($glob), -2)),
+        ];
         $counter = count($segments);
 
-        for ($take = 1; $take <= $counter; $take++) {
-            $slug = $this->slugForSegments(array_slice($segments, -$take));
-
-            if (filled($slug)) {
-                $candidates[] = $slug;
-            }
+        for ($take = 2; $take <= $counter; $take++) {
+            $slugs[] = $this->slugForSegments(array_slice($segments, -$take));
         }
+
+        $candidates = array_values(array_unique(array_filter($slugs, filled(...))));
 
         if ($candidates === []) {
             $candidates[] = 'general';
@@ -246,9 +277,16 @@ class RuleRepository
         return $path;
     }
 
-    protected function areaKey(string $glob): string
+    /**
+     * @return array<int, string>
+     */
+    protected function segments(string $glob): array
     {
-        return implode('/', $this->meaningfulSegments($glob));
+        return Str::of($glob)
+            ->explode('/')
+            ->filter(static fn (string $segment): bool => filled($segment))
+            ->values()
+            ->all();
     }
 
     /**
@@ -256,10 +294,7 @@ class RuleRepository
      */
     protected function meaningfulSegments(string $glob): array
     {
-        $segments = Str::of($glob)
-            ->explode('/')
-            ->filter(static fn (string $segment): bool => filled($segment))
-            ->values();
+        $segments = collect($this->segments($glob));
 
         $directories = $segments->reject(static fn (string $segment): bool => Str::contains($segment, ['*', '.']))->values();
 
@@ -289,29 +324,6 @@ class RuleRepository
         File::put($path, $this->renderFrontmatter($paths).'# '.$heading."\n");
     }
 
-    protected function ensureGlobApplied(string $path, string $glob, ?array $parsed = null): void
-    {
-        if ($parsed === null) {
-            try {
-                $parsed = $this->parse($path);
-            } catch (Throwable) {
-                $raw = str_replace(["\r\n", "\r"], "\n", (string) File::get($path));
-                $parsed = ['paths' => [], 'body' => $raw];
-            }
-        }
-
-        if (in_array($glob, $parsed['paths'], true)) {
-            return;
-        }
-
-        $paths = [...$parsed['paths'], $glob];
-        $frontmatter = $this->renderFrontmatter($paths);
-
-        $body = (string) preg_replace('/^---\r?\n.*?\r?\n---\r?\n?/s', '', (string) $parsed['body']);
-
-        File::put($path, $frontmatter.ltrim($body, "\n"));
-    }
-
     protected function appendEntry(string $path, string $title, string $note): void
     {
         $contents = rtrim((string) File::get($path), "\n");
@@ -338,11 +350,28 @@ class RuleRepository
     }
 
     /**
+     * Project rule files at any depth, excluding the index and the Boost-managed folder.
+     *
      * @return array<int, string>
      */
     protected function files(): array
     {
-        return $this->markdownFilesIn($this->directory, excludeIndex: true);
+        if (! File::isDirectory($this->directory)) {
+            return [];
+        }
+
+        $finder = Finder::create()
+            ->files()
+            ->in($this->directory)
+            ->name('*.md')
+            ->notPath(['#^'.preg_quote(self::MANAGED_DIRNAME, '#').'/#', '#^'.preg_quote(self::INDEX_FILENAME, '#').'$#'])
+            ->ignoreUnreadableDirs()
+            ->sortByName();
+
+        return collect($finder)
+            ->map(fn (SplFileInfo $file): string => $file->getPathname())
+            ->values()
+            ->all();
     }
 
     /**
@@ -368,7 +397,7 @@ class RuleRepository
      */
     protected function managedFiles(): array
     {
-        return $this->markdownFilesIn($this->managedDir());
+        return File::glob(join_paths($this->managedDir(), '*.md')) ?: [];
     }
 
     /**
@@ -377,21 +406,6 @@ class RuleRepository
     protected function parsedManagedFiles(): Collection
     {
         return $this->parseAll($this->managedFiles());
-    }
-
-    /**
-     * @return array<int, string>
-     */
-    protected function markdownFilesIn(string $dir, bool $excludeIndex = false): array
-    {
-        if (! File::isDirectory($dir)) {
-            return [];
-        }
-
-        return collect(File::glob(join_paths($dir, '*.md')) ?: [])
-            ->when($excludeIndex, fn (Collection $files): Collection => $files->reject(fn (string $file): bool => basename($file) === self::INDEX_FILENAME))
-            ->values()
-            ->all();
     }
 
     /**

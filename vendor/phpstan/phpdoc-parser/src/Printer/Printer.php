@@ -58,10 +58,12 @@ use PHPStan\PhpDocParser\Ast\Type\GenericTypeNode;
 use PHPStan\PhpDocParser\Ast\Type\IdentifierTypeNode;
 use PHPStan\PhpDocParser\Ast\Type\IntersectionTypeNode;
 use PHPStan\PhpDocParser\Ast\Type\InvalidTypeNode;
+use PHPStan\PhpDocParser\Ast\Type\NameNode;
 use PHPStan\PhpDocParser\Ast\Type\NullableTypeNode;
 use PHPStan\PhpDocParser\Ast\Type\ObjectShapeItemNode;
 use PHPStan\PhpDocParser\Ast\Type\ObjectShapeNode;
 use PHPStan\PhpDocParser\Ast\Type\OffsetAccessTypeNode;
+use PHPStan\PhpDocParser\Ast\Type\TemplateDeclarationTypeNode;
 use PHPStan\PhpDocParser\Ast\Type\ThisTypeNode;
 use PHPStan\PhpDocParser\Ast\Type\TypeNode;
 use PHPStan\PhpDocParser\Ast\Type\UnionTypeNode;
@@ -69,6 +71,7 @@ use PHPStan\PhpDocParser\Lexer\Lexer;
 use PHPStan\PhpDocParser\Parser\TokenIterator;
 use function array_keys;
 use function array_map;
+use function array_values;
 use function assert;
 use function count;
 use function get_class;
@@ -122,6 +125,7 @@ final class Printer
 		GenericTypeNode::class . '->genericTypes' => ', ',
 		ConstExprArrayNode::class . '->items' => ', ',
 		MethodTagValueNode::class . '->parameters' => ', ',
+		TypeAliasTagValueNode::class . '->templateTypes' => ', ',
 		DoctrineArray::class . '->items' => ', ',
 		DoctrineAnnotation::class . '->arguments' => ', ',
 	];
@@ -417,8 +421,11 @@ final class Printer
 			);
 		}
 		if ($node instanceof TypeAliasTagValueNode) {
+			$templateTypes = $node->templateTypes !== []
+				? '<' . implode(', ', array_map(fn (TemplateTagValueNode $templateNode): string => $this->print($templateNode), $node->templateTypes)) . '>'
+				: '';
 			$type = $this->printType($node->type);
-			return trim("{$node->alias} {$type}");
+			return trim("{$node->alias}{$templateTypes} {$type}");
 		}
 		if ($node instanceof UsesTagValueNode) {
 			$type = $this->printType($node->type);
@@ -456,7 +463,7 @@ final class Printer
 				? '<' . implode(', ', array_map(fn (TemplateTagValueNode $templateNode): string => $this->print($templateNode), $node->templateTypes)) . '>'
 				: '';
 			$parameters = implode(', ', array_map(fn (CallableTypeParameterNode $parameterNode): string => $this->print($parameterNode), $node->parameters));
-			return "{$node->identifier}{$template}({$parameters}): {$returnType}";
+			return $this->printType($node->identifier) . "{$template}({$parameters}): {$returnType}";
 		}
 		if ($node instanceof ConditionalTypeForParameterNode) {
 			return sprintf(
@@ -495,10 +502,16 @@ final class Printer
 				}
 			}
 
-			return $node->type . '<' . implode(', ', $genericTypes) . '>';
+			return $this->printType($node->type) . '<' . implode(', ', $genericTypes) . '>';
 		}
 		if ($node instanceof IdentifierTypeNode) {
 			return $node->name;
+		}
+		if ($node instanceof TemplateDeclarationTypeNode) {
+			return $node->name . ' of ' . $this->printType($node->bound);
+		}
+		if ($node instanceof NameNode) {
+			return $node->toCodeString();
 		}
 		if ($node instanceof IntersectionTypeNode || $node instanceof UnionTypeNode) {
 			$items = [];
@@ -598,11 +611,16 @@ final class Printer
 	 */
 	private function printArrayFormatPreserving(array $nodes, array $originalNodes, TokenIterator $originalTokens, int &$tokenIndex, string $parentNodeClass, string $subNodeName): ?string
 	{
+		// unset() leaves gaps in the keys, the differ reads the lists by position
+		$nodes = array_values($nodes);
+		$originalNodes = array_values($originalNodes);
+
 		$diff = $this->differ->diffWithReplacements($originalNodes, $nodes);
 		$mapKey = $parentNodeClass . '->' . $subNodeName;
 		$insertStr = $this->listInsertionMap[$mapKey] ?? null;
 		$result = '';
 		$beforeFirstKeepOrReplace = true;
+		$skipRemovedNode = false;
 		$delayedAdd = [];
 
 		$insertNewline = false;
@@ -643,7 +661,12 @@ final class Printer
 				$commentStartPos = count($origComments) > 0 ? $origComments[0]->startIndex : $itemStartPos;
 				assert($commentStartPos >= 0);
 
-				$result .= $originalTokens->getContentBetween($tokenIndex, $itemStartPos);
+				if ($skipRemovedNode) {
+					// the separator after the removed first item belongs to it
+					$skipRemovedNode = false;
+				} else {
+					$result .= $originalTokens->getContentBetween($tokenIndex, $itemStartPos);
+				}
 
 				if (count($delayedAdd) > 0) {
 					foreach ($delayedAdd as $delayedAddNode) {
@@ -661,7 +684,7 @@ final class Printer
 							}
 						}
 
-						$result .= $this->printNodeFormatPreserving($delayedAddNode, $originalTokens);
+						$result = $this->appendNode($result, $this->printNodeFormatPreserving($delayedAddNode, $originalTokens), $afterAsteriskIndent);
 						if ($parenthesesNeeded) {
 							$result .= ')';
 						}
@@ -736,7 +759,7 @@ final class Printer
 					$result .= '(';
 				}
 
-				$result .= $this->printNodeFormatPreserving($arrItem, $originalTokens);
+				$result = $this->appendNode($result, $this->printNodeFormatPreserving($arrItem, $originalTokens), $afterAsteriskIndent);
 				if ($parenthesesNeeded) {
 					$result .= ')';
 				}
@@ -760,12 +783,18 @@ final class Printer
 				if ($i === 0) {
 					// If we're removing from the start, keep the tokens before the node and drop those after it,
 					// instead of the other way around.
-					$originalTokensArray = $originalTokens->getTokens();
-					for ($j = $tokenIndex; $j < $itemStartPos; $j++) {
-						if ($originalTokensArray[$j][Lexer::TYPE_OFFSET] === Lexer::TOKEN_PHPDOC_EOL) {
-							break;
+					if ($mapKey === PhpDocNode::class . '->children') {
+						// the line of the removed child is dropped, the next child keeps its own line
+						$originalTokensArray = $originalTokens->getTokens();
+						for ($j = $tokenIndex; $j < $itemStartPos; $j++) {
+							if ($originalTokensArray[$j][Lexer::TYPE_OFFSET] === Lexer::TOKEN_PHPDOC_EOL) {
+								break;
+							}
+							$result .= $originalTokensArray[$j][Lexer::VALUE_OFFSET];
 						}
-						$result .= $originalTokensArray[$j][Lexer::VALUE_OFFSET];
+					} else {
+						$result .= $originalTokens->getContentBetween($tokenIndex, $itemStartPos);
+						$skipRemovedNode = true;
 					}
 				}
 
@@ -801,13 +830,26 @@ final class Printer
 					}
 				}
 
-				$result .= $this->printNodeFormatPreserving($delayedAddNode, $originalTokens);
+				$result = $this->appendNode($result, $this->printNodeFormatPreserving($delayedAddNode, $originalTokens), $afterAsteriskIndent);
 				$first = false;
 			}
 			$result .= $extraRight;
 		}
 
 		return $result;
+	}
+
+	/**
+	 * A new empty line in a docblock is " *", without the space after the asterisk
+	 */
+	private function appendNode(string $result, string $printedNode, string $afterAsteriskIndent): string
+	{
+		$lineStart = '*' . $afterAsteriskIndent;
+		if ($printedNode !== '' || $afterAsteriskIndent === '' || substr($result, -strlen($lineStart)) !== $lineStart) {
+			return $result . $printedNode;
+		}
+
+		return substr($result, 0, -strlen($afterAsteriskIndent));
 	}
 
 	/**
@@ -943,6 +985,22 @@ final class Printer
 					continue;
 				}
 
+				if ($this->isRenamedTag($node, $subNodeName, $originalTokens, $startPos)) {
+					// the tag name is the first token of the tag; keep the format of the value
+					$result .= $subNode;
+					$pos = $startPos + 1;
+					continue;
+				}
+
+				if (
+					$node instanceof DoctrineAnnotation
+					&& $subNodeName === 'name'
+					&& $node->getAttribute(Attribute::ORIGINAL_NODE)->name !== $originalTokens->getContentBetween($startPos, $startPos + 1)
+				) {
+					// the tokens of the annotation of a Doctrine tag do not contain the name, the tag prints it
+					continue;
+				}
+
 				if (is_array($subNode) && is_array($origSubNode)) {
 					// Array subnode changed, we might be able to reconstruct it
 					$listResult = $this->printArrayFormatPreserving(
@@ -1017,6 +1075,20 @@ final class Printer
 		}
 
 		return $result . $originalTokens->getContentBetween($pos, $endPos + 1);
+	}
+
+	private function isRenamedTag(Node $node, string $subNodeName, TokenIterator $originalTokens, int $startPos): bool
+	{
+		if (!$node instanceof PhpDocTagNode || $subNodeName !== 'name') {
+			return false;
+		}
+
+		$originalNode = $node->getAttribute(Attribute::ORIGINAL_NODE);
+		if (!$originalNode instanceof PhpDocTagNode) {
+			return false;
+		}
+
+		return $originalTokens->getContentBetween($startPos, $startPos + 1) === $originalNode->name;
 	}
 
 	/**

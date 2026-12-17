@@ -21,7 +21,7 @@
         <div class="card">
             <div class="card-header">Permission List</div>
             <div class="card-body">
-                @can('category-create')
+                @can('permission-create')
                     <a href="{{ route('permission.create') }}" class="btn btn-success btn-sm my-2"><i class="bi bi-plus-circle"></i> Add New Permission</a>
                 @endcan
                 <table class="table table-striped table-bordered">
@@ -36,17 +36,17 @@
                         @forelse ($permissions as $permission)
                         <tr>
                             <td scope="row">{{ $loop->iteration }}</td>
-                            <td>{{ $permission-> name }}</td>                           
+                            <td>{{ $permission->name }}</td>                           
                             <td>
                                 <form action="{{ route('permission.destroy', $permission->id) }}" method="post">
                                     @csrf
                                     @method('DELETE')
 
                                     <a href="{{ route('permission.show', $permission->id) }}" class="btn btn-warning btn-sm"><i class="bi bi-eye"></i> Show</a>
-                                    @can('category-edit')
+                                    @can('permission-edit')
                                         <a href="{{ route('permission.edit', $permission->id) }}" class="btn btn-primary btn-sm"><i class="bi bi-pencil-square"></i> Edit</a>   
                                     @endcan
-                                    @can('category-delete')
+                                    @can('permission-delete')
                                         <button type="submit" class="btn btn-danger btn-sm" onclick="return confirm('Do you want to delete this permission?');"><i class="bi bi-trash"></i> Delete</button>
                                     @endcan
                                 </form>

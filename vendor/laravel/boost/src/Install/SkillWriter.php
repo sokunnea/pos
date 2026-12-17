@@ -9,11 +9,14 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Laravel\Boost\Concerns\RendersBladeGuidelines;
 use Laravel\Boost\Contracts\SupportsSkills;
+use Laravel\Boost\Support\SkillParseFailures;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use RuntimeException;
 use Symfony\Component\Finder\Finder;
 use Symfony\Component\Finder\SplFileInfo;
+
+use function Orchestra\Sidekick\working_path;
 
 class SkillWriter
 {
@@ -36,9 +39,17 @@ class SkillWriter
             throw new RuntimeException("Invalid skill name: {$skill->name}");
         }
 
-        $targetPath = base_path($this->agent->skillsPath().DIRECTORY_SEPARATOR.$skill->name);
-        $canonicalPath = base_path('.ai'.DIRECTORY_SEPARATOR.'skills'.DIRECTORY_SEPARATOR.$skill->name);
+        $targetPath = working_path($this->agent->skillsPath().DIRECTORY_SEPARATOR.$skill->name);
+        $canonicalPath = working_path('.ai'.DIRECTORY_SEPARATOR.'skills'.DIRECTORY_SEPARATOR.$skill->name);
         $existed = $this->pathExists($targetPath);
+
+        if ($this->hasParseFailure($canonicalPath)) {
+            if ($existed) {
+                return self::SUCCESS;
+            }
+
+            return $this->copyDirectory($skill->path, $targetPath) ? self::SUCCESS : self::FAILED;
+        }
 
         if (! $skill->custom) {
             return $this->writeNonCustomSkill($skill, $targetPath, $canonicalPath, $existed);
@@ -88,6 +99,12 @@ class SkillWriter
         return $existed ? self::UPDATED : self::SUCCESS;
     }
 
+    protected function hasParseFailure(string $skillPath): bool
+    {
+        return collect(app(SkillParseFailures::class)->all())
+            ->contains(fn (array $failure): bool => $this->pathsMatch(dirname($failure['path']), $skillPath));
+    }
+
     protected function pathExists(string $path): bool
     {
         return is_dir($path) || is_link($path);
@@ -129,7 +146,7 @@ class SkillWriter
             return false;
         }
 
-        $targetPath = base_path($this->agent->skillsPath().DIRECTORY_SEPARATOR.$skillName);
+        $targetPath = working_path($this->agent->skillsPath().DIRECTORY_SEPARATOR.$skillName);
 
         if (! $this->pathExists($targetPath)) {
             return true;
